@@ -1,0 +1,12 @@
+{
+    // API key
+    // Create a key on your account page: https://aicheckerhumanizer.com/account#api
+    "api_key": "",
+
+    // How the rewrite should sound: standard, academic, casual or concise.
+    "mode": "standard",
+
+    // Controls how much the wording changes in chunk-by-chunk rewrites. When our detector checks the full English rewrite, only `mode` is used.
+    // Options: light, medium or heavy.
+    "strength": "medium"
+}

@@ -1,0 +1,25 @@
+[
+    {
+        "caption": "AI Checker Humanizer: Check Selection for AI",
+        "command": "ach_check_selection"
+    },
+    {
+        "caption": "AI Checker Humanizer: Humanize Selection",
+        "command": "ach_humanize_selection"
+    },
+    {
+        "caption": "AI Checker Humanizer: Show API Credit Balance",
+        "command": "ach_show_balance"
+    },
+    {
+        "caption": "AI Checker Humanizer: Clear AI Highlights",
+        "command": "ach_clear_highlights"
+    },
+    {
+        "caption": "Preferences: AI Checker Humanizer Settings",
+        "command": "edit_settings",
+        "args": {
+            "base_file": "${packages}/AI Checker Humanizer/AI Checker Humanizer.sublime-settings"
+        }
+    }
+]
