@@ -23,15 +23,16 @@ KEY_REJECTED = (
 )
 SERVICE_BUSY = "The service is busy right now. No credits were used. Try again in a minute."
 CHECKS_BUSY = (
-    "Too many checks are running at once. Wait a few seconds and try again. No credits were used."
+    "Too many checks are running on your account. Wait for one to finish, "
+    "then try again. No credits were used."
 )
 REWRITE_EXPIRED = (
     "This rewrite expired before we could collect it. It may have used credits, "
     "so check your balance before running Humanize selection again."
 )
 NOT_HUMANIZED = (
-    "Our detector didn't rate the rewrite as likely human, so we kept your original text. "
-    "No credits were used. Try again, or choose a different rewrite mode."
+    "We couldn't return a rewrite that our detector rates likely human. Your text is "
+    "unchanged and no credits were used. Try again, or choose a different rewrite mode."
 )
 
 
@@ -175,8 +176,11 @@ class ErrorTests(unittest.TestCase):
              "The selection is too long. A rewrite takes up to 4,000 words. "
              "Select less text and try again.", None),
             (413, "too_long", {}, "The selection is too long. Select less text and try again.", None),
+            (413, "too_many_units", {"maxUnits": 175},
+             "The selection has too many paragraphs or long passages to rewrite at once "
+             "(the limit is 175 chunks). Select less text and try again.", None),
             (413, "too_many_units", {},
-             "This selection splits into more than 200 chunks, the limit for one rewrite. "
+             "The selection has too many paragraphs or long passages to rewrite at once. "
              "Select less text and try again.", None),
             (422, "language_unsupported", {}, "This text isn't in a language we support. "
              "We work with English, Spanish, Portuguese and French.", None),
@@ -497,7 +501,7 @@ class MessageTests(unittest.TestCase):
                     message,
                     f"AI score 53/100: {expected}.\n"
                     "1,234 credits used, 12,000 left.\n"
-                    "2 of 3 scored sentences look AI-written or suspicious.",
+                    "The detector scored 3 sentences and flagged 2 as AI-written or suspicious.",
                 )
 
     def test_per_language_detection_formats_known_and_unknown_language_names(self):
@@ -516,7 +520,8 @@ class MessageTests(unittest.TestCase):
             message,
             "Overall AI score 54/100.\nEnglish (2,400 words): Mixed.\nSpanish (2,400 words): Mixed.\n"
             "Portuguese (2,400 words): Mixed.\nFrench (2,400 words): Mixed.\n"
-            "DE (1 word): Mixed.\n0 left.\n1 of 2 scored sentences looks AI-written or suspicious.",
+            "DE (1 word): Mixed.\n0 left.\n"
+            "The detector scored 2 sentences and flagged 1 as AI-written or suspicious.",
         )
 
     def test_only_spanish_and_french_verdicts_explain_missing_highlights(self):
@@ -580,7 +585,7 @@ class MessageTests(unittest.TestCase):
                 )
         self.assertTrue(format_detection({
             "verdict": None, "sentences": [{"color": "human"}],
-        }).endswith("0 of 1 scored sentences look AI-written or suspicious."))
+        }).endswith("The detector scored 1 sentence and flagged 0 as AI-written or suspicious."))
 
     def test_humanize_completion_partial_and_skipped_words(self):
         task = {

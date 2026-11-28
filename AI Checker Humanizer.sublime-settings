@@ -6,7 +6,7 @@
     // How the rewrite should sound: standard, academic, casual or concise.
     "mode": "standard",
 
-    // How much the wording changes. English rewrites that our detector checks ignore this and use the rewrite mode.
+    // Controls how much the wording changes in chunk-by-chunk rewrites. When our detector checks a full English rewrite, only the rewrite mode applies.
     // Options: light, medium or heavy.
     "strength": "medium"
 }

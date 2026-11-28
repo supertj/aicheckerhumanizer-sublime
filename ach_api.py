@@ -130,8 +130,8 @@ def _format_http_error(status, body, path="", retry_after=None, mode="standard")
         )
     if _is_detect_concurrency_limit(status, body, path):
         return ApiError(
-            "Too many checks are running at once. Wait a few seconds and try again. "
-            "No credits were used."
+            "Too many checks are running on your account. Wait for one to finish, "
+            "then try again. No credits were used."
         )
     if status == 429 and code == "rate_limited":
         if retry_after is None:
@@ -171,10 +171,11 @@ def _format_http_error(status, body, path="", retry_after=None, mode="standard")
             "Select less text and try again."
         )
     if status == 413 and code == "too_many_units":
-        return ApiError(
-            "This selection splits into more than 200 chunks, the limit for one rewrite. "
-            "Select less text and try again."
-        )
+        max_units = body.get("maxUnits")
+        message = "The selection has too many paragraphs or long passages to rewrite at once"
+        if max_units is not None:
+            message += f" (the limit is {max_units} chunks)"
+        return ApiError(message + ". Select less text and try again.")
     if status == 422 and code == "language_unsupported":
         return ApiError(
             "This text isn't in a language we support. We work with English, Spanish, "
@@ -385,8 +386,10 @@ def format_detection(result):
     flagged = colors.count("ai") + colors.count("suspicious")
     scored = flagged + colors.count("human")
     if scored:
-        verb = "looks" if flagged == 1 else "look"
-        lines.append(f"{flagged:,} of {scored:,} scored sentences {verb} AI-written or suspicious.")
+        lines.append(
+            f"The detector scored {_quantity(scored, 'sentence')} and flagged {flagged:,} "
+            "as AI-written or suspicious."
+        )
     elif languages and all(language in ("es", "fr") for language in languages):
         lines.append(
             "Spanish and French get a verdict for the whole text, so no sentences are highlighted."
@@ -440,8 +443,8 @@ def format_humanize(task, skipped_words):
         reason = task.get("reason")
         if reason == "not_humanized":
             return (
-                "Our detector didn't rate the rewrite as likely human, so we kept your original text. "
-                "No credits were used. Try again, or choose a different rewrite mode."
+                "We couldn't return a rewrite that our detector rates likely human. Your text is "
+                "unchanged and no credits were used. Try again, or choose a different rewrite mode."
             )
         if reason in ("queue_timeout", "unavailable"):
             return "The rewriter is busy right now. No credits were used. Try again in a minute."
