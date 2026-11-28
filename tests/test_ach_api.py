@@ -31,8 +31,8 @@ REWRITE_EXPIRED = (
     "so check your balance before running Humanize selection again."
 )
 NOT_HUMANIZED = (
-    "Our detector didn't rate the rewrite as likely human-written, so your text is unchanged. "
-    "No credits were used. Try again, or choose a different rewrite mode."
+    "No rewrite came back with a likely human-written rating from our detector, so your text "
+    "is unchanged. No credits were used. Try again, or choose a different rewrite mode."
 )
 
 
