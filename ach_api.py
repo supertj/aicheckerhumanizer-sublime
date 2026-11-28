@@ -443,8 +443,8 @@ def format_humanize(task, skipped_words):
         reason = task.get("reason")
         if reason == "not_humanized":
             return (
-                "Your text is unchanged and no credits were used. Our detector didn't rate any "
-                "rewrite as likely human-written. Try again, or choose a different rewrite mode."
+                "Your text is unchanged and no credits were used. We didn't return a rewrite our "
+                "detector rated likely human. Try again, or choose a different rewrite mode."
             )
         if reason in ("queue_timeout", "unavailable"):
             return "The rewriter is busy right now. No credits were used. Try again in a minute."
