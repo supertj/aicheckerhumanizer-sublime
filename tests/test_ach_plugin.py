@@ -5,7 +5,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
-import ach_api
+from ach import api as ach_api
 
 
 ORIGINAL = "Original selection."
@@ -35,13 +35,15 @@ class SublimeCommandTests(unittest.TestCase):
         self.editor.load_settings.return_value = {}
         self.editor.set_timeout.side_effect = lambda callback: callback()
         package = "ach_test_plugin"
-        spec = spec_from_file_location(
-            package + ".ach_plugin", Path(__file__).resolve().parents[1] / "ach_plugin.py"
-        )
+        root = Path(__file__).resolve().parents[1]
+        spec = spec_from_file_location(package + ".ach_plugin", root / "ach_plugin.py")
         self.plugin = module_from_spec(spec)
+        # The package points at the repo root so the plugin's relative import of
+        # ach.api goes through the real import system, as it does in Sublime Text.
+        package_module = ModuleType(package)
+        package_module.__path__ = [str(root)]
         with patch.dict(sys.modules, {
-            package: ModuleType(package),
-            package + ".ach_api": ach_api,
+            package: package_module,
             "sublime": self.editor,
             "sublime_plugin": SimpleNamespace(TextCommand=object, WindowCommand=object),
         }):

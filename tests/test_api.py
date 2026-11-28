@@ -7,7 +7,7 @@ from io import BytesIO
 from unittest.mock import patch
 from urllib.error import HTTPError
 
-from ach_api import (
+from ach.api import (
     BASE_URL, KEY_URL, NETWORK_MESSAGE, POLL_TIMEOUT_MESSAGE, ApiClient, ApiError,
     NoRedirects, Response, format_balance, format_detection, format_humanize,
     rewrite_output, should_replace, urllib_transport, utf16_points,
@@ -101,7 +101,7 @@ class RequestTests(unittest.TestCase):
 
     def test_transport_returns_http_errors_without_following_redirects(self):
         url = BASE_URL + "/balance"
-        with patch("ach_api.build_opener") as build:
+        with patch("ach.api.build_opener") as build:
             opener = build.return_value
             opener.open.side_effect = HTTPError(
                 url, 302, "Found", {"Location": "/elsewhere"}, BytesIO(b"")
