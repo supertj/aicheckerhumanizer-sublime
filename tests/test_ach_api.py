@@ -31,8 +31,8 @@ REWRITE_EXPIRED = (
     "so check your balance before running Humanize selection again."
 )
 NOT_HUMANIZED = (
-    "We couldn't return a rewrite that our detector rates likely human. Your text is "
-    "unchanged and no credits were used. Try again, or choose a different rewrite mode."
+    "Our detector didn't rate the rewrite as likely human-written, so your text is unchanged. "
+    "No credits were used. Try again, or choose a different rewrite mode."
 )
 
 
@@ -177,11 +177,11 @@ class ErrorTests(unittest.TestCase):
              "Select less text and try again.", None),
             (413, "too_long", {}, "The selection is too long. Select less text and try again.", None),
             (413, "too_many_units", {"maxUnits": 175},
-             "The selection has too many paragraphs or long passages to rewrite at once "
-             "(the limit is 175 chunks). Select less text and try again.", None),
+             "This selection splits into too many chunks to rewrite at once (the limit is 175). "
+             "Select fewer paragraphs, or part of a long one.", None),
             (413, "too_many_units", {},
-             "The selection has too many paragraphs or long passages to rewrite at once. "
-             "Select less text and try again.", None),
+             "This selection splits into too many chunks to rewrite at once. "
+             "Select fewer paragraphs, or part of a long one.", None),
             (422, "language_unsupported", {}, "This text isn't in a language we support. "
              "We work with English, Spanish, Portuguese and French.", None),
             (422, "mode_unavailable", {}, "The Academic mode isn't available for this language. "

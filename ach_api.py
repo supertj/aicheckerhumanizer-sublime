@@ -172,10 +172,10 @@ def _format_http_error(status, body, path="", retry_after=None, mode="standard")
         )
     if status == 413 and code == "too_many_units":
         max_units = body.get("maxUnits")
-        message = "The selection has too many paragraphs or long passages to rewrite at once"
+        message = "This selection splits into too many chunks to rewrite at once"
         if max_units is not None:
-            message += f" (the limit is {max_units} chunks)"
-        return ApiError(message + ". Select less text and try again.")
+            message += f" (the limit is {max_units})"
+        return ApiError(message + ". Select fewer paragraphs, or part of a long one.")
     if status == 422 and code == "language_unsupported":
         return ApiError(
             "This text isn't in a language we support. We work with English, Spanish, "
@@ -443,8 +443,8 @@ def format_humanize(task, skipped_words):
         reason = task.get("reason")
         if reason == "not_humanized":
             return (
-                "We couldn't return a rewrite that our detector rates likely human. Your text is "
-                "unchanged and no credits were used. Try again, or choose a different rewrite mode."
+                "Our detector didn't rate the rewrite as likely human-written, so your text is "
+                "unchanged. No credits were used. Try again, or choose a different rewrite mode."
             )
         if reason in ("queue_timeout", "unavailable"):
             return "The rewriter is busy right now. No credits were used. Try again in a minute."
