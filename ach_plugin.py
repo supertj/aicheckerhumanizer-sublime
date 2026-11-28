@@ -6,7 +6,7 @@ import webbrowser
 import sublime
 import sublime_plugin
 
-from .ach_api import (
+from .ach.api import (
     ApiClient, ApiError, CREDITS_URL, KEY_URL, format_balance, format_detection,
     format_humanize, rewrite_output, should_replace, utf16_points,
 )

@@ -14,6 +14,6 @@ jobs:
         with:
           python-version: '3.8'
       - name: Compile package
-        run: PYTHONPYCACHEPREFIX="$RUNNER_TEMP/ach-pycache" python -m py_compile ach_api.py ach_plugin.py
+        run: PYTHONPYCACHEPREFIX="$RUNNER_TEMP/ach-pycache" python -m py_compile ach/__init__.py ach/api.py ach_plugin.py
       - name: Run unit tests
         run: python -B -m unittest discover -s tests

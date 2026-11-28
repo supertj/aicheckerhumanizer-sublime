@@ -5,7 +5,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
-import ach_api
+from ach import api as ach_api
 
 
 ORIGINAL = "Original selection."
@@ -41,7 +41,8 @@ class SublimeCommandTests(unittest.TestCase):
         self.plugin = module_from_spec(spec)
         with patch.dict(sys.modules, {
             package: ModuleType(package),
-            package + ".ach_api": ach_api,
+            package + ".ach": ModuleType(package + ".ach"),
+            package + ".ach.api": ach_api,
             "sublime": self.editor,
             "sublime_plugin": SimpleNamespace(TextCommand=object, WindowCommand=object),
         }):
