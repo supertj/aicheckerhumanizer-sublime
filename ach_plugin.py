@@ -157,8 +157,7 @@ def _detection_regions(result, original, selection_start):
 def _show_rewrite_on_clipboard(output, message):
     sublime.set_clipboard(output)
     sublime.message_dialog(
-        "We couldn't replace your selection because the text changed, the file was closed "
-        "or it's read-only. The rewrite was copied to your clipboard instead.\n\n" + message
+        "We couldn't replace the selection, so the rewrite is on your clipboard.\n\n" + message
     )
 
 
@@ -201,10 +200,12 @@ class AchHumanizeSelectionCommand(sublime_plugin.TextCommand):
         window, client, original, cleanup = selection
 
         settings = sublime.load_settings(SETTINGS)
-        mode = settings.get("mode", "standard")
+        mode = settings.get("mode")
+        mode = mode.lower() if isinstance(mode, str) else "standard"
         if mode not in ("standard", "academic", "casual", "concise"):
             mode = "standard"
-        strength = settings.get("strength", "medium")
+        strength = settings.get("strength")
+        strength = strength.lower() if isinstance(strength, str) else "medium"
         if strength not in ("light", "medium", "heavy"):
             strength = "medium"
 

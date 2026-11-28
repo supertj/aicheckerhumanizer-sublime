@@ -22,13 +22,16 @@ KEY_REJECTED = (
     "or create a new key at " + KEY_URL
 )
 SERVICE_BUSY = "The service is busy right now. No credits were used. Try again in a minute."
+CHECKS_BUSY = (
+    "Too many checks are running at once. Wait a few seconds and try again. No credits were used."
+)
 REWRITE_EXPIRED = (
     "This rewrite expired before we could collect it. It may have used credits, "
     "so check your balance before running Humanize selection again."
 )
 NOT_HUMANIZED = (
-    "We couldn't rewrite this so our detector rates it as human, so your text wasn't "
-    "changed. No credits were used. Try again, or try a different rewrite mode."
+    "Our detector didn't rate the rewrite as likely human, so we kept your original text. "
+    "No credits were used. Try again, or choose a different rewrite mode."
 )
 
 
@@ -173,7 +176,8 @@ class ErrorTests(unittest.TestCase):
              "Select less text and try again.", None),
             (413, "too_long", {}, "The selection is too long. Select less text and try again.", None),
             (413, "too_many_units", {},
-             "The selection has too many paragraphs to rewrite at once. Select less text and try again.", None),
+             "This selection splits into more than 200 chunks, the limit for one rewrite. "
+             "Select less text and try again.", None),
             (422, "language_unsupported", {}, "This text isn't in a language we support. "
              "We work with English, Spanish, Portuguese and French.", None),
             (422, "mode_unavailable", {}, "The Academic mode isn't available for this language. "
@@ -230,7 +234,7 @@ class ErrorTests(unittest.TestCase):
             with self.subTest(body=reply.body):
                 self.assert_error(
                     ScriptedTransport(reply), lambda client: client.getBalance(),
-                    "Something went wrong (error 500). Try again in a minute.",
+                    "Something went wrong (error 500). Try again.",
                 )
 
     def test_expired_poll_overrides_the_server_message(self):
@@ -281,6 +285,22 @@ class ErrorTests(unittest.TestCase):
                 self.assert_error(transport, lambda client: client.detect(SELECTION), message, calls=3)
                 self.assertEqual(transport.sleeps, [2, 2])
 
+    def test_detect_concurrency_limit_uses_dedicated_copy_after_two_retries(self):
+        retry = response(429, {
+            "error": "rate_limited", "reason": "too_many_concurrent", "retryAfter": 2,
+        })
+        transport = ScriptedTransport(retry, retry, retry)
+        self.assert_error(transport, lambda client: client.detect(SELECTION), CHECKS_BUSY, calls=3)
+        self.assertEqual(transport.sleeps, [2, 2])
+        self.assertEqual(transport.requests, [transport.requests[0]] * 3)
+
+    def test_detect_concurrency_limit_over_thirty_seconds_does_not_retry(self):
+        transport = ScriptedTransport(response(429, {
+            "error": "rate_limited", "reason": "too_many_concurrent", "retryAfter": 31,
+        }))
+        self.assert_error(transport, lambda client: client.detect(SELECTION), CHECKS_BUSY)
+        self.assertEqual(transport.sleeps, [])
+
 
 class RetryTests(unittest.TestCase):
     def test_detect_retries_network_and_in_progress_with_one_key_per_action(self):
@@ -294,6 +314,16 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first, third)
         self.assertNotEqual(first[2]["Idempotency-Key"], fresh[2]["Idempotency-Key"])
+
+    def test_detect_can_succeed_after_waiting_for_concurrency_limit(self):
+        retry = response(429, {
+            "error": "rate_limited", "reason": "too_many_concurrent", "retryAfter": 30,
+        })
+        result = {"score": 53}
+        transport = ScriptedTransport(retry, response(200, result))
+        self.assertEqual(transport.client.detect(SELECTION), result)
+        self.assertEqual(transport.sleeps, [30])
+        self.assertEqual(transport.requests[0], transport.requests[1])
 
     def test_503_is_retried_for_post_humanize_and_get_balance(self):
         retry = response(503, {"message": "Unavailable."}, {"retry-after": "2"})
@@ -424,8 +454,8 @@ class PollTests(unittest.TestCase):
         with self.assertRaises(ApiError) as raised:
             transport.client.pollHumanize({"status": "queued", "taskId": TASK_ID})
         self.assertEqual(str(raised.exception), (
-            "The rewrite is still running after 10 minutes. It may still finish and use "
-            "credits, so check your balance before trying again."
+            "We stopped waiting for the rewrite after 10 minutes. It may still finish and use credits. "
+            "Check your balance before trying again."
         ))
         self.assertEqual(transport.elapsed, 600)
         self.assertEqual(transport.requests[-1][-1], 3)
@@ -466,7 +496,8 @@ class MessageTests(unittest.TestCase):
                 self.assertEqual(
                     message,
                     f"AI score 53/100: {expected}.\n"
-                    "1,234 credits used, 12,000 left.\n2 of 3 sentences look AI-written.",
+                    "1,234 credits used, 12,000 left.\n"
+                    "2 of 3 scored sentences look AI-written or suspicious.",
                 )
 
     def test_per_language_detection_formats_known_and_unknown_language_names(self):
@@ -485,20 +516,46 @@ class MessageTests(unittest.TestCase):
             message,
             "Overall AI score 54/100.\nEnglish (2,400 words): Mixed.\nSpanish (2,400 words): Mixed.\n"
             "Portuguese (2,400 words): Mixed.\nFrench (2,400 words): Mixed.\n"
-            "DE (1 word): Mixed.\n0 left.\n1 of 2 sentences looks AI-written.",
+            "DE (1 word): Mixed.\n0 left.\n1 of 2 scored sentences looks AI-written or suspicious.",
         )
 
-    def test_verdict_with_no_sentence_colors_explains_missing_highlights(self):
-        self.assertEqual(
-            format_detection({
-                "score": 53,
-                "verdict": {"basis": "dominant_language", "language": "es", "label": "mixed"},
-                "creditsCharged": 1, "creditsRemaining": 9,
-                "sentences": [{"color": None}],
-            }),
-            "AI score 53/100: Mixed.\n1 credit used, 9 left.\n"
-            "Spanish and French get a verdict for the whole text, so no sentences are highlighted.",
+    def test_only_spanish_and_french_verdicts_explain_missing_highlights(self):
+        note = (
+            "Spanish and French get a verdict for the whole text, so no sentences are highlighted."
         )
+        for language in ("es", "fr", "en", "pt", None):
+            with self.subTest(language=language):
+                message = format_detection({
+                    "score": 53,
+                    "verdict": {"basis": "dominant_language", "language": language, "label": "mixed"},
+                    "creditsCharged": 1, "creditsRemaining": 9,
+                    "sentences": [{"color": None}, {"color": "unsupported"}],
+                })
+                expected = "AI score 53/100: Mixed.\n1 credit used, 9 left."
+                if language in ("es", "fr"):
+                    expected += "\n" + note
+                self.assertEqual(message, expected)
+
+        for languages, expected in [
+            (("es", "fr"), "Overall AI score 53/100.\nSpanish (200 words): Mixed.\n"
+             "French (200 words): Mixed.\n" + note),
+            (("es", "en"), "Overall AI score 53/100.\nSpanish (200 words): Mixed.\n"
+             "English (200 words): Mixed."),
+            ((), "Overall AI score 53/100."),
+        ]:
+            with self.subTest(languages=languages):
+                message = format_detection({
+                    "score": 53,
+                    "verdict": {
+                        "basis": "per_language",
+                        "parts": [
+                            {"language": language, "words": 200, "label": "mixed"}
+                            for language in languages
+                        ],
+                    },
+                    "sentences": [{"color": None}],
+                })
+                self.assertEqual(message, expected)
 
     def test_no_verdict_reasons_and_missing_credit_numbers(self):
         cases = [
@@ -523,7 +580,7 @@ class MessageTests(unittest.TestCase):
                 )
         self.assertTrue(format_detection({
             "verdict": None, "sentences": [{"color": "human"}],
-        }).endswith("0 of 1 sentences look AI-written."))
+        }).endswith("0 of 1 scored sentences look AI-written or suspicious."))
 
     def test_humanize_completion_partial_and_skipped_words(self):
         task = {
@@ -550,7 +607,7 @@ class MessageTests(unittest.TestCase):
         busy = "The rewriter is busy right now. No credits were used. Try again in a minute."
         failed = "The rewrite failed. No credits were used. Try again in a minute."
         cases = [
-            ({"status": "unchanged"}, "Nothing needed changing. No credits were used."),
+            ({"status": "unchanged"}, "The rewrite left your text as it was. No credits were used."),
             ({"status": "failed", "reason": "not_humanized", "message": "Server text."}, NOT_HUMANIZED),
             ({"status": "failed", "reason": "not_humanized"}, NOT_HUMANIZED),
             ({"status": "failed", "reason": "queue_timeout"}, busy),

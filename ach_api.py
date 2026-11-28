@@ -24,8 +24,8 @@ NETWORK_MESSAGE = (
     "credit balance before trying again."
 )
 POLL_TIMEOUT_MESSAGE = (
-    "The rewrite is still running after 10 minutes. It may still finish and use "
-    "credits, so check your balance before trying again."
+    "We stopped waiting for the rewrite after 10 minutes. It may still finish and use credits. "
+    "Check your balance before trying again."
 )
 OUTPUT_STATES = ("completed", "partial")
 TERMINAL_STATES = OUTPUT_STATES + ("unchanged", "failed", "cancelled")
@@ -83,6 +83,15 @@ def _quantity(number, unit):
     return f"{number:,} {unit}" + ("" if number == 1 else "s")
 
 
+def _is_detect_concurrency_limit(status, body, path):
+    return (
+        path == "/detect"
+        and status == 429
+        and body.get("error") == "rate_limited"
+        and body.get("reason") == "too_many_concurrent"
+    )
+
+
 def _format_http_error(status, body, path="", retry_after=None, mode="standard"):
     code = body.get("error")
     if status == 401:
@@ -119,6 +128,11 @@ def _format_http_error(status, body, path="", retry_after=None, mode="standard")
             "No credits were used.",
             action="buy",
         )
+    if _is_detect_concurrency_limit(status, body, path):
+        return ApiError(
+            "Too many checks are running at once. Wait a few seconds and try again. "
+            "No credits were used."
+        )
     if status == 429 and code == "rate_limited":
         if retry_after is None:
             wait = "a few minutes"
@@ -145,6 +159,7 @@ def _format_http_error(status, body, path="", retry_after=None, mode="standard")
             "before running it again."
         )
     if status == 503:
+        # The API docs' Errors section says a 503 is temporary and incurs no charge.
         return ApiError("The service is busy right now. No credits were used. Try again in a minute.")
     if status == 413 and code == "too_long":
         max_words = body.get("maxWords")
@@ -157,7 +172,8 @@ def _format_http_error(status, body, path="", retry_after=None, mode="standard")
         )
     if status == 413 and code == "too_many_units":
         return ApiError(
-            "The selection has too many paragraphs to rewrite at once. Select less text and try again."
+            "This selection splits into more than 200 chunks, the limit for one rewrite. "
+            "Select less text and try again."
         )
     if status == 422 and code == "language_unsupported":
         return ApiError(
@@ -176,7 +192,7 @@ def _format_http_error(status, body, path="", retry_after=None, mode="standard")
 
     message = body.get("message")
     if not isinstance(message, str) or not message:
-        message = f"Something went wrong (error {status}). Try again in a minute."
+        message = f"Something went wrong (error {status}). Try again."
     return ApiError(message)
 
 
@@ -299,6 +315,7 @@ class ApiClient:
 
             retryable = (
                 status == 503
+                or _is_detect_concurrency_limit(status, error_body, path)
                 or (status == 409 and path == "/detect"
                     and error_body.get("error") == "in_progress")
             )
@@ -326,7 +343,9 @@ def _credits(result):
 
 def format_detection(result):
     verdict = result.get("verdict")
+    languages = []
     if verdict is None:
+        # The API docs' Detect section says requests without a verdict incur no charge.
         no_verdict_messages = {
             "too_short": (
                 "Not enough text for a verdict. Select at least 150 words of English, "
@@ -349,10 +368,12 @@ def format_detection(result):
         score = f"AI score {result['score']:,}/100"
         if verdict["basis"] == "dominant_language":
             lines = [f"{score}: {LABELS[verdict['label']]}."]
+            languages.append(verdict.get("language"))
         else:
             lines = [f"Overall {score}."]
             for part in verdict["parts"]:
                 language = part["language"]
+                languages.append(language)
                 name = LANGUAGES.get(language, language.upper())
                 words = _quantity(part["words"], "word")
                 lines.append(f"{name} ({words}): {LABELS[part['label']]}.")
@@ -365,8 +386,8 @@ def format_detection(result):
     scored = flagged + colors.count("human")
     if scored:
         verb = "looks" if flagged == 1 else "look"
-        lines.append(f"{flagged:,} of {scored:,} sentences {verb} AI-written.")
-    elif verdict is not None and not any(colors):
+        lines.append(f"{flagged:,} of {scored:,} scored sentences {verb} AI-written or suspicious.")
+    elif languages and all(language in ("es", "fr") for language in languages):
         lines.append(
             "Spanish and French get a verdict for the whole text, so no sentences are highlighted."
         )
@@ -412,14 +433,15 @@ def format_humanize(task, skipped_words):
             )
         return message
 
+    # The API docs' Task statuses table lists zero charges for unchanged, failed and cancelled.
     if status == "unchanged":
-        return "Nothing needed changing. No credits were used."
+        return "The rewrite left your text as it was. No credits were used."
     if status == "failed":
         reason = task.get("reason")
         if reason == "not_humanized":
             return (
-                "We couldn't rewrite this so our detector rates it as human, so your text wasn't "
-                "changed. No credits were used. Try again, or try a different rewrite mode."
+                "Our detector didn't rate the rewrite as likely human, so we kept your original text. "
+                "No credits were used. Try again, or choose a different rewrite mode."
             )
         if reason in ("queue_timeout", "unavailable"):
             return "The rewriter is busy right now. No credits were used. Try again in a minute."

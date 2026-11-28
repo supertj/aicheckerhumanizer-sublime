@@ -10,10 +10,7 @@ import ach_api
 
 ORIGINAL = "Original selection."
 REWRITE = " Revised selection.\n"
-CLIPBOARD_NOTICE = (
-    "We couldn't replace your selection because the text changed, the file was closed "
-    "or it's read-only. The rewrite was copied to your clipboard instead."
-)
+CLIPBOARD_NOTICE = "We couldn't replace the selection, so the rewrite is on your clipboard."
 
 
 class SublimeCommandTests(unittest.TestCase):
@@ -56,7 +53,9 @@ class SublimeCommandTests(unittest.TestCase):
         self.replace.view = self.view
         self.view.run_command.side_effect = lambda name, args: self.replace.run(None, **args)
 
-    def show_result(self, task, *, valid=True, read_only=False, current_text=ORIGINAL):
+    def show_result(
+        self, task, *, valid=True, read_only=False, current_text=ORIGINAL, during_rewrite=None
+    ):
         def dispatch(window, request, on_success, cleanup):
             self.view.is_valid.return_value = valid
             self.view.is_read_only.return_value = read_only
@@ -66,11 +65,17 @@ class SublimeCommandTests(unittest.TestCase):
             finally:
                 cleanup()
 
+        def poll(_started_task):
+            if during_rewrite is not None:
+                during_rewrite()
+            return task, 0
+
         with patch.object(self.plugin, "_client") as client, patch.object(
             self.plugin, "_dispatch", side_effect=dispatch
         ):
-            client.return_value.pollHumanize.return_value = (task, 0)
+            client.return_value.pollHumanize.side_effect = poll
             self.command.run(None)
+            return client.return_value
 
     def test_rewrite_shows_progress_and_replaces_the_original_text(self):
         self.show_result({"status": "completed", "output": REWRITE})
@@ -81,6 +86,41 @@ class SublimeCommandTests(unittest.TestCase):
         self.view.replace.assert_called_once_with(None, self.region, REWRITE)
         self.editor.set_clipboard.assert_not_called()
         self.editor.message_dialog.assert_called_once_with("Humanized.")
+
+    def test_rewrite_replaces_the_tracked_selection_after_text_is_inserted_above_it(self):
+        inserted = "New text above the selection.\n"
+        shifted_region = Mock()
+        shifted_region.begin.return_value = len(inserted)
+        shifted_region.end.return_value = len(inserted) + len(ORIGINAL)
+        self.editor.Region.return_value = shifted_region
+
+        def insert_above_selection():
+            document = inserted + ORIGINAL
+            self.view.change_id.return_value = (0, 1)
+            self.view.get_regions.return_value = [shifted_region]
+            self.view.substr.side_effect = lambda region: document[region.begin():region.end()]
+
+        self.show_result(
+            {"status": "completed", "output": REWRITE}, during_rewrite=insert_above_selection
+        )
+
+        self.view.add_regions.assert_any_call(
+            self.plugin.REWRITE_PENDING, [self.region], flags=self.editor.HIDDEN
+        )
+        self.editor.Region.assert_called_once_with(len(inserted), len(inserted) + len(ORIGINAL))
+        self.view.replace.assert_called_once_with(None, shifted_region, REWRITE)
+        self.editor.set_clipboard.assert_not_called()
+
+    def test_rewrite_settings_accept_mixed_case_and_fall_back_for_invalid_values(self):
+        for settings, mode, strength in [
+            ({"mode": "Academic", "strength": "HEAVY"}, "academic", "heavy"),
+            ({"mode": "unsupported", "strength": 5}, "standard", "medium"),
+            ({}, "standard", "medium"),
+        ]:
+            with self.subTest(settings=settings):
+                self.editor.load_settings.return_value = settings
+                client = self.show_result({"status": "unchanged"})
+                client.startHumanize.assert_called_once_with(ORIGINAL, mode, strength)
 
     def test_closed_read_only_and_changed_views_use_the_same_clipboard_notice(self):
         for view_state in ({"valid": False}, {"read_only": True}, {"current_text": "Edited."}):
