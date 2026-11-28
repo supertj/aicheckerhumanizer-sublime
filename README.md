@@ -45,13 +45,14 @@ A check costs 1 credit per scored word, and only when it returns a verdict. A re
 }
 ```
 
-`strength` sets how much the wording changes when passages are rewritten one by one. For a full English rewrite checked by our detector, only `mode` is used. The key is stored in plain text in your user settings file (`Packages/User/AI Checker Humanizer.sublime-settings`). Leave that file out if you share or sync your settings.
+`strength` controls how much the wording changes in chunk-by-chunk rewrites. When our detector checks the full English rewrite, only `mode` is used. The key is stored in plain text in your user settings file (`Packages/User/AI Checker Humanizer.sublime-settings`). Leave that file out if you share or sync your settings.
 
 ## Privacy
 
 - The package connects to `https://aicheckerhumanizer.com/api/v1` only when you run one of its commands. A check sends only the selected text; a rewrite sends the selected text with your mode and strength. Every request carries your API key. Nothing else from the file is sent.
 - No telemetry, no analytics.
 - What we keep on our side, for how long, and which providers process the text is set out in our [privacy policy](https://aicheckerhumanizer.com/privacy).
+- Each check and rewrite request from the package carries a request ID (an Idempotency-Key), so the privacy policy's rules for requests with one apply.
 
 ## Install
 
