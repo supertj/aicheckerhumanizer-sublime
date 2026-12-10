@@ -19,7 +19,8 @@
         "caption": "Preferences: AI Checker Humanizer Settings",
         "command": "edit_settings",
         "args": {
-            "base_file": "${packages}/AI Checker Humanizer/AI Checker Humanizer.sublime-settings"
+            "base_file": "${packages}/AI Checker Humanizer/AI Checker Humanizer.sublime-settings",
+            "default": "{\n\t$0\n}\n"
         }
     }
 ]
